@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>My Music</title><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#fff;--fg:#222;--mut:#555;--fill:#d6d6d6}
+:root[data-theme=dark]{--bg:#121212;--fg:#f2f2f2;--mut:#b3b3b3;--fill:#3a3a3a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px Inter,system-ui,sans-serif}
+#view{max-width:520px;margin:auto;padding:24px 20px 200px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:0}
+button,input,.add{font:600 14px system-ui,sans-serif;color:var(--fg);background:var(--bg);border:2px solid var(--mut);border-radius:24px;min-height:48px;min-width:48px;padding:0 14px}
+input[type=search]{border-radius:8px;width:100%}
+.on{background:var(--fg);color:var(--bg)}
+.add{display:flex;align-items:center;justify-content:center}
+.bar,.row,.chips{display:flex;align-items:center;gap:12px}.bar{justify-content:space-between}.chips{gap:8px}
+.art{width:48px;height:48px;flex:none;background:var(--fill);border-radius:6px}
+.text{flex:1;min-width:0;text-align:left;border:0;padding:0;border-radius:0;background:none}
+.text b,.text small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}small{color:var(--mut);font-weight:400}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid button{height:110px;border:0;border-radius:8px;background:var(--fill)}
+.big{height:min(350px,42vh);background:var(--fill);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:64px}
+#seek{width:100%;min-height:0;padding:0;border:0;accent-color:var(--fg)}
+#foot{position:fixed;left:0;right:0;bottom:0;background:var(--bg)}
+#mini{border-top:2px solid var(--mut);padding:8px 16px}
+nav{display:flex;gap:8px;padding:8px 16px 16px}nav button{flex:1}
+</style></head><body>
+<div id="view"></div><div id="foot"></div>
+<input id="file" type="file" accept="audio/*" multiple hidden><audio id="a"></audio>
+<script>
+const $=i=>document.getElementById(i),a=$('a');
+let songs=[],queue=[],cur=null,page='home',back='home',chip='Songs',q='',menu=null,shuffle=false,repeat=false,db,url,note='';
+const E=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const find=id=>songs.find(s=>s.id===id);
+const os=m=>db.transaction('s',m).objectStore('s');
+const save=s=>{if(s.phone){const m=JSON.parse(localStorage.meta||'{}');m[s.id]={liked:s.liked,played:s.played,hidden:s.hidden};localStorage.meta=JSON.stringify(m);return}if(db)os('readwrite').put(s).onerror=()=>{note='Not enough space to save this song.';draw()}};
+const o=indexedDB.open('player',1);
+o.onupgradeneeded=()=>o.result.createObjectStore('s',{keyPath:'id'});
+o.onsuccess=()=>{db=o.result;os('readonly').getAll().onsuccess=e=>{songs=e.target.result.concat(songs.filter(s=>s.phone));draw()}};
+const B=(act,text,label,id='',cls='')=>`<button data-act="${act}" data-id="${E(id)}" class="${cls}" aria-label="${E(label)}">${text}</button>`;
+const dark=()=>document.documentElement.dataset.theme==='dark';
+const head=t=>`<div class="bar"><h1>${t}</h1>${B('theme',dark()?'☀':'☾','Switch theme')}</div>`;
+const row=(s,extra)=>`<div class="row"><div class="art"></div>${B('play',`<b>${E(s.title)}</b><small>${E(s.artist)}</small>`,'Play '+s.title,s.id,'text')}${extra??B('menu','⋮','More options',s.id)}</div>`+(menu===s.id&&extra==null?`<div class="chips">${B('like',s.liked?'Unlike':'Like','Like',s.id)}${B('add','Add to queue','Add to queue',s.id)}${B('del','Remove','Remove song',s.id)}</div>`:'');
+const rows=(l,empty)=>l.map(s=>row(s)).join('')||`<small>${empty}</small>`;
+const match=()=>rows(songs.filter(s=>(s.title+' '+s.artist).toLowerCase().includes(q.toLowerCase())),'No songs found.');
+const add='<label class="add" for="file">+ Add songs</label>';
+const clock=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
+function draw(){
+ const s=find(cur);let h='';
+ if(page==='home'){
+  const hr=new Date().getHours(),recent=songs.filter(x=>x.played).sort((x,y)=>y.played-x.played).slice(0,5);
+  h=head(hr<12?'Good morning':hr<17?'Good afternoon':'Good evening')+add+'<h2>Jump back in</h2><div class="grid">'+B('lib','Liked songs','Liked songs','Liked')+B('lib','All songs','All songs','Songs')+'</div><h2>Recently played</h2>'+rows(recent,'Songs you play show up here.');
+ }else if(page==='search'){
+  h=head('Search')+`<input type="search" id="q" value="${E(q)}" placeholder="Songs or artists" aria-label="Search"><div id="res" style="display:flex;flex-direction:column;gap:16px">${match()}</div>`;
+ }else if(page==='library'){
+  const names=[...new Set(songs.map(x=>x.artist))].sort();
+  h=head('Your library')+'<div class="chips">'+['Songs','Artists','Liked'].map(c=>B('lib',c,c,c,c===chip?'on':'')).join('')+'</div>'+add+(chip==='Artists'?names.map(n=>`<div class="row"><div class="art"></div>${B('artist',E(n),n,n,'text')}</div>`).join(''):rows(songs.filter(x=>chip!=='Liked'||x.liked),chip==='Liked'?'No liked songs yet.':'No songs yet.'));
+ }else if(page==='playing'){
+  h=`<div class="bar">${B('close','⌄','Close player')}${B('theme',dark()?'☀':'☾','Switch theme')}</div><div class="big">♪</div><div class="row">${s?`<div class="text"><h1>${E(s.title)}</h1><small>${E(s.artist)}</small></div>${B('like',s.liked?'♥':'♡','Like',s.id)}`:'Nothing playing'}</div><div><input id="seek" type="range" max="100" value="0" aria-label="Position"><div class="bar"><small id="now">0:00</small><small id="end">0:00</small></div></div><div class="bar">${B('shuf','⇄','Shuffle','',shuffle?'on':'')}${B('prev','◀◀','Previous')}${B('toggle',a.paused?'▶':'❚❚','Play or pause','','on')}${B('next','▶▶','Next')}${B('rep','↻','Repeat','',repeat?'on':'')}</div>${B('go','Queue','Queue','queue')}`;
+ }else{
+  h=`<div class="bar"><h1>Queue</h1>${B('go','Done','Done','playing')}</div><h2>Now playing</h2>${s?row(s,''):'<small>Nothing playing.</small>'}<h2>Up next</h2>`+(queue.map((id,i)=>row(find(id),B('drop','✕','Remove from queue',i))).join('')||'<small>Your queue is empty.</small>')+B('clear','Clear queue','Clear queue');
+ }
+ $('view').innerHTML=h+(note?`<small role="status">${note}</small>`:'');note='';
+ $('foot').innerHTML=['playing','queue'].includes(page)?'':(s?`<div id="mini" class="row"><div class="art"></div>${B('go',`<b>${E(s.title)}</b>`,'Open player','playing','text')}${B('toggle',a.paused?'▶':'❚❚','Play or pause')}${B('next','▶▶','Next')}</div>`:'')+'<nav>'+['home','search','library'].map(p=>B('go',p[0].toUpperCase()+p.slice(1),p,p,p===page?'on':'')).join('')+'</nav>';
+ time();
+}
+function time(){if($('seek')){$('seek').value=a.currentTime/a.duration*100||0;$('now').textContent=clock(a.currentTime);$('end').textContent=clock(a.duration)}}
+function start(id){const s=find(id);if(!s)return;cur=id;a.pause();a.removeAttribute('src');const play=f=>{if(cur!==id)return;URL.revokeObjectURL(url);a.src=url=URL.createObjectURL(f);a.play().catch(()=>{})};
+ if(s.phone)fetch('https://player.local/song/'+id.slice(1)).then(r=>r.blob()).then(play).catch(()=>{note='This song could not be opened.';draw()});else play(s.file);s.played=Date.now();save(s);draw()}
+function step(d){
+ if(d>0&&queue.length)return start(queue.shift());
+ if(!songs.length)return;
+ let i=songs.findIndex(s=>s.id===cur);
+ if(shuffle&&songs.length>1){let j;do j=Math.random()*songs.length|0;while(j===i);i=j}else i=(i+d+songs.length)%songs.length;
+ start(songs[i].id)
+}
+function theme(t){document.documentElement.dataset.theme=t;localStorage.theme=t}
+const acts={
+ go:p=>{if(p==='playing'&&page!=='queue')back=page;page=p},close:()=>page=back,
+ theme:()=>theme(dark()?'light':'dark'),lib:c=>{page='library';chip=c},artist:n=>{q=n;page='search'},
+ play:id=>{if(page!=='playing'&&page!=='queue')back=page;page='playing';start(id)},
+ menu:id=>menu=menu===id?null:id,like:id=>{const s=find(id);s.liked=!s.liked;save(s)},
+ add:id=>{queue.push(id);menu=null;note='Added to queue'},
+ del:id=>{const gone=find(id);if(gone.phone){gone.hidden=1;save(gone)}songs=songs.filter(s=>s.id!==id);queue=queue.filter(x=>x!==id);if(cur===id){cur=null;a.pause();a.removeAttribute('src')}if(db)os('readwrite').delete(id)},
+ drop:i=>queue.splice(+i,1),clear:()=>queue=[],
+ toggle:()=>{if(!cur)step(1);else a.paused?a.play():a.pause()},
+ next:()=>step(1),prev:()=>a.currentTime>3?a.currentTime=0:step(-1),shuf:()=>shuffle=!shuffle,rep:()=>repeat=!repeat
+};
+document.onclick=e=>{const b=e.target.closest('[data-act]');if(b){acts[b.dataset.act](b.dataset.id);draw()}};
+document.oninput=e=>{if(e.target.id==='q'){q=e.target.value;$('res').innerHTML=match()}if(e.target.id==='seek'&&a.duration)a.currentTime=e.target.value/100*a.duration};
+$('file').onchange=e=>{for(const f of e.target.files){const p=f.name.replace(/\.[^.]+$/,'').split(' - '),s={id:Date.now()+'-'+Math.random(),title:p.length>1?p.slice(1).join(' - '):p[0],artist:p.length>1?p[0]:'Unknown artist',file:f};songs.push(s);save(s)}e.target.value='';draw()};
+a.onplay=a.onpause=draw;a.ontimeupdate=a.onloadedmetadata=time;
+a.onended=()=>{if(queue.length||shuffle||repeat||songs.findIndex(s=>s.id===cur)<songs.length-1)step(1)};
+function loadPhone(){
+ if(!window.Phone)return;const m=JSON.parse(localStorage.meta||'{}');
+ songs=songs.filter(s=>!s.phone).concat(JSON.parse(Phone.songs()).map(x=>({...x,...m[x.id],phone:1})).filter(x=>!x.hidden));draw()
+}
+loadPhone();
+theme(localStorage.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+draw();
+</script></body></html>
