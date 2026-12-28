@@ -16,6 +16,14 @@ jobs:
         run: |
           mkdir -p app/src/main/assets app/src/main/java/com/example/player
           cp index.html app/src/main/assets/
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+            <path android:fillColor="#5B3FD1" android:pathData="M24,2a22,22 0 1,0 0.01,0z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M22,12h12v7h-8v12a6,6 0 1,1 -4,-5.66z"/>
+          </vector>
+          EOF
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -40,7 +48,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
             <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
-            <application android:label="My Music" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:icon="@drawable/icon" android:label="My Music" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true"
                   android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
                 <intent-filter>
